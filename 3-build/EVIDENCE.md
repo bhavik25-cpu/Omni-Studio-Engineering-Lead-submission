@@ -2,7 +2,7 @@
 
 ## Executed CI verification
 
-<badge>10 passed</badge>
+**CI status: 10 tests passed.**
 
 GitHub Actions run **#13** completed successfully on the latest branch commit `09753c6c59990abddbd29ac3b17f0f88e793d053`.
 
