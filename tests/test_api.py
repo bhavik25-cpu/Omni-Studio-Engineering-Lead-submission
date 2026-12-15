@@ -169,3 +169,15 @@ def test_duplicate_request_id_cannot_be_replayed_by_another_staff_user():
     )
     assert own_retry.status_code == 201
     assert own_retry.json()["created_by"] == "staff-a"
+    from app.main import USERS
+    USERS["other-staff-a"] = {
+        "id": "other-staff-a", "tenant": "A", "role": "staff", "locations": ["A1"]
+    }
+    try:
+        replay = client.post(
+            "/requests", headers=h("other-staff-a"),
+            json=payload(request_id="stable-request-123"),
+        )
+        assert replay.status_code == 409
+    finally:
+        USERS.pop("other-staff-a")
