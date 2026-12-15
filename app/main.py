@@ -126,7 +126,10 @@ def create_request(
     request_id = body.request_id or str(uuid4())
     key = (tenant_id, request_id)
     if key in REQUESTS:
-        return REQUESTS[key]
+        existing = REQUESTS[key]
+        if existing["created_by"] != user_id:
+            raise HTTPException(409, "Request ID already exists")
+        return existing
 
     record = {
         "id": request_id,
