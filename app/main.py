@@ -179,7 +179,7 @@ def decide(
     if user["location"] != record["location"]:
         raise HTTPException(403, "Manager is not assigned to this location")
 
-    idem = (tenant_id, idempotency_key)
+    idem = (tenant_id, request_id, idempotency_key)
     if idem in IDEMPOTENCY:
         return IDEMPOTENCY[idem]
     if record["status"] != "pending":
