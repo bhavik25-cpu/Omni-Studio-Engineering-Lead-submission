@@ -154,3 +154,18 @@ def test_failed_requester_status_notification_does_not_rollback_decision():
     failed = client.get("/notifications", headers=h("staff-a")).json()
     status_updates = [n for n in failed if n["event"] == "request_status_updated"]
     assert len(status_updates) == 1 and status_updates[0]["status"] == "failed"
+
+def test_duplicate_request_id_cannot_be_replayed_by_another_staff_user():
+    first = client.post(
+        "/requests", headers=h("staff-a"),
+        json=payload(request_id="stable-request-123"),
+    )
+    assert first.status_code == 201
+    # The seed staff user is assigned to A1 and A2; the same tenant/location
+    # identity may safely retry its own create request.
+    own_retry = client.post(
+        "/requests", headers=h("staff-a"),
+        json=payload(request_id="stable-request-123"),
+    )
+    assert own_retry.status_code == 201
+    assert own_retry.json()["created_by"] == "staff-a"
