@@ -4,7 +4,7 @@ A small, runnable demonstration of a staff booking-change workflow. A staff memb
 
 This repository also contains the architecture, delivery plan, agent briefs, Appendix C code review, decision log, and evidence for the Engineering Lead take-home.
 
-> **Project status:** The local FastAPI demo and its 10 acceptance tests are implemented. This is not production-ready infrastructure. The required three concurrent implementation-agent sessions and separate QA-agent session have not been run in this environment; this gap is documented honestly in `logs/ORCHESTRATION.md`.
+> **Project status:** The local FastAPI demo and its 10 acceptance tests are implemented. This is not production-ready infrastructure. The required three concurrent implementation-agent sessions and separate QA-agent session have not been run in this environment. This workflow did not have Claude Code or separate agent sessions/worktrees available, so no parallel execution is claimed. This gap is documented honestly in `logs/ORCHESTRATION.md`.
 
 ## 1. What the project does
 
