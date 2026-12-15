@@ -119,6 +119,73 @@ All endpoints are also available in the interactive Swagger page at `/docs`.
 | PATCH | `/notification-destination` | Enable or disable the current manager's demo destination |
 | POST | `/notifications/{notification_id}/retry` | Retry a failed notification (authorized manager only) |
 
+## 8. First-time walkthrough: use the API from your browser
+
+You do not need Postman for the basic demo. Start the server, then open **http://127.0.0.1:8000/docs**. This is the interactive Swagger page.
+
+### Demo identities
+
+Use these exact values in the request headers. They are fictional local test identities from the seed file, not real accounts or passwords.
+
+| Purpose | `X-Tenant-Id` | `X-User-Id` | Access |
+|---|---|---|---|
+| Staff member | `A` | `staff-a` | Can create requests for locations A1 and A2 |
+| Manager for A1 | `A` | `manager-a1` | Can decide requests for A1 |
+| Manager for A2 | `A` | `manager-a2` | Can decide requests for A2; notification destination starts disabled |
+
+### Try the successful request-to-approval flow
+
+1. In Swagger, expand **POST /requests** and click **Try it out**.
+2. Enter `A` for `X-Tenant-Id` and `staff-a` for `X-User-Id`.
+3. Use this example request body:
+
+```json
+{
+  "location": "A1",
+  "item": "Dinner",
+  "requested_for": "Guest 1",
+  "local_time": "2026-12-16T19:00:00"
+}
+```
+
+4. Click **Execute**. A successful response creates a request with status `pending`. Copy the returned request ID.
+5. Expand **GET /notifications**. Use tenant `A` and user `manager-a1`, then click **Execute** to see the manager's notification.
+6. Expand **POST /requests/{request_id}/decision**. Replace `{request_id}` with the ID from step 4. Use tenant `A`, user `manager-a1`, and an `Idempotency-Key` header such as `approve-demo-001`.
+7. Submit this body and click **Execute**:
+
+```json
+{
+  "decision": "approved"
+}
+```
+
+8. Check **GET /requests/{request_id}** as the staff user to confirm the status is `approved`. Check **GET /notifications** as `staff-a` to see the status notification.
+
+For a rejection test, create another request and submit `"decision": "rejected"` instead. A request that has already been decided cannot be decided again.
+
+### Try the failed-notification and retry flow
+
+1. Create a request as `A` / `staff-a` for location `A2`.
+2. Check **GET /notifications** as `A` / `manager-a2`. The seeded destination is disabled, so the delivery should be visible as failed.
+3. As `A` / `manager-a2`, call **PATCH /notification-destination** with:
+
+```json
+{
+  "enabled": true
+}
+```
+
+4. Call **POST /notifications/{notification_id}/retry** as the authorized manager, replacing the path value with the failed notification ID.
+5. Check **GET /notifications** again. The delivery should now show as sent. Retrying delivery does not change the booking request's decision or create another decision.
+
+### If something does not work
+
+- Confirm the server is still running in the terminal.
+- Confirm you are using the exact demo tenant and user IDs above.
+- Use a location assigned to the selected user.
+- Use a local date/time without a UTC offset. Ambiguous or nonexistent daylight-saving times are intentionally rejected.
+- Read the response body and HTTP status in Swagger; authorization failures are expected when testing an unauthorized user.
+
 ### Example: create a request
 
 Send `POST /requests` with the staff identity headers and this JSON body:
@@ -151,7 +218,7 @@ Content-Type: application/json
 
 Use `"rejected"` to reject the request. A second decision after the request has already been decided returns HTTP 409 and does not create another status notification.
 
-## 8. Important behavior and safety checks
+## 9. Important behavior and safety checks
 
 - **Tenant isolation:** request and notification records are scoped by tenant.
 - **Role checks:** staff can create requests; managers can make decisions.
@@ -161,7 +228,7 @@ Use `"rejected"` to reject the request. A second decision after the request has 
 - **Notification failure:** a disabled destination creates a visible failed delivery. A manager can enable the destination and retry.
 - **No cross-location recipient fallback:** notifications are resolved only for managers assigned to the request's exact location.
 
-## 9. Repository guide
+## 10. Repository guide
 
 | Path | What it contains |
 |---|---|
@@ -185,7 +252,7 @@ Use `"rejected"` to reject the request. A second decision after the request has 
 | `logs/ORCHESTRATION.md` | Truthful record of agent-session evidence and gaps |
 | `logs/ROHAN-ACCESS-REQUEST.md` | Draft request for an approved alternative evidence route |
 
-## 10. Current limitations — read before deployment
+## 11. Current limitations — read before deployment
 
 This implementation is an assessment demo, not a production service:
 
@@ -197,7 +264,7 @@ This implementation is an assessment demo, not a production service:
 
 The architecture document describes the recommended production design. Do not deploy this demo with real customer data or real credentials.
 
-## 11. Assessment evidence and honest status
+## 12. Assessment evidence and honest status
 
 - The implementation has 10 documented acceptance tests; see [Build evidence](3-build/EVIDENCE.md).
 - [Architecture](1-architecture/ARCHITECTURE.md), [workplan](2-plan/WORKPLAN.md), [DAG](2-plan/DAG.md), [scaling plan](2-plan/SCALING.md), and three agent briefs describe the proposed engineering process.
@@ -205,7 +272,7 @@ The architecture document describes the recommended production design. Do not de
 - The required three concurrent implementation-agent sessions and separate QA-agent session have not been executed here. The repository does not invent session timestamps, worktrees, agent transcripts, or QA results. See [orchestration disclosure](logs/ORCHESTRATION.md).
 - The pull request is intentionally kept as a draft pending resolution of the agent/QA evidence requirement or written approval from Rohan for an alternative route.
 
-## 12. Submission handoff
+## 13. Submission handoff
 
 Before sending the submission:
 1. Confirm that Rohan can access this private repository.
