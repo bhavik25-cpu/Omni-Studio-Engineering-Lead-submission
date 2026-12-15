@@ -6,6 +6,99 @@ This repository also contains the architecture, delivery plan, agent briefs, App
 
 > **Project status:** The local FastAPI demo and its 10 acceptance tests are implemented. This is not production-ready infrastructure. The required three concurrent implementation-agent sessions and separate QA-agent session have not been run in this environment. This workflow did not have Claude Code or separate agent sessions/worktrees available, so no parallel execution is claimed. This gap is documented honestly in `logs/ORCHESTRATION.md`.
 
+## Submission owner and time
+
+- **Candidate:** Bhavik Doshi
+- **Total working time:** To be entered by the candidate from the actual time spent. Do not guess or invent this value.
+- **Assessment scope:** Five-part Engineering Lead take-home.
+- **Repository visibility:** Keep this repository private. Give Rohan access to this repository before sending the link.
+
+## Assignment requirements and where to find the evidence
+
+The assignment evaluates engineering judgment and evidence, not code volume. The five required parts and their submission locations are mapped below.
+
+| Assignment part | What the assignment asks for | Evidence in this repository | Status |
+|---|---|---|---|
+| 1. Architecture | Tenant/location/role permissions; module contracts; request state machine; duplicate-notification prevention and retry; time-zone handling; secrets; failure modes; repo structure and agent rules | `1-architecture/ARCHITECTURE.md`, `REPO-STRUCTURE.md`, `AGENT-RULES.md` | Documents present |
+| 2. Plan for up to 100 agents and 3 human engineers | At least 12 work packages with interfaces and acceptance tests; dependency graph and parallel lanes; merge/conflict strategy; agent self-tests, two AI QA layers and human gate; scaling from 3 to 100; human engineer roles; three complete agent briefs | `2-plan/WORKPLAN.md`, `DAG.md`, `SCALING.md`, `briefs/brief-01.md` through `brief-03.md` | Documents present |
+| 3. Build a working thin slice | Staff creates request; authorized manager approves/rejects; state changes; correctly scoped notification; required security and failure checks; genuine parallel agent execution and separate QA evidence | `app/`, `tests/`, `fixtures/solution-architect/`, `3-build/EVIDENCE.md`, `logs/ORCHESTRATION.md` | Demo and tests present; required parallel-agent and separate QA execution evidence is missing |
+| 4. Review an agent PR | Ranked findings with locations/evidence; merge decision and blockers; actionable fix brief; teaching note to junior engineer | `4-review/REVIEW.md` | Review document present; supplied exercise was reviewed from its provided material and was not independently run as a separate Node checkout |
+| 5. Decisions and self-score | Client questions and safe assumptions; rejected options; choices and evidence; AI mistake caught or honestly none; open risks; AI/human contribution estimate; score 1–4 for each criterion with evidence | `5-decisions/DECISIONS.md`, `SCORECARD.md` | Documents present; candidate must verify actual time and contribution estimates |
+
+### Required Part 3 acceptance checks
+
+The assignment asks for commands, expected results, actual results and an executed/not-executed status for each check in `3-build/EVIDENCE.md`.
+
+- Successful create-to-notification flow.
+- Cross-tenant read, write and notification denials.
+- Staff cannot approve.
+- A manager cannot approve a request for another location.
+- Missing-role denial.
+- Ambiguous local time is rejected until clarified.
+- Repeated approval does not send another notification.
+- Disabled notification destination is visibly failed or pending, can be retried after enabling it, and retry does not repeat the state change.
+
+The current automated suite documents 10 acceptance scenarios and the two implementation CI runs listed in `3-build/EVIDENCE.md` each reported 10 passing tests. This does **not** prove the separate orchestration requirement below.
+
+### Required orchestration evidence — currently outstanding
+
+The assignment specifically requires at least three implementation agents running at the same time, plus a separate QA agent. Each must use a separate session and its own branch or Git worktree, with overlapping execution times. `logs/ORCHESTRATION.md` must record genuine start/end times that match branches and commits.
+
+Those sessions were **not run** in this environment. No session timestamps, branches, worktrees, agent transcripts or QA results are fabricated. The assignment says to contact Rohan before starting if the available tooling cannot provide this setup, so an approved alternative evidence route is still needed. A README explanation does not replace this required evidence.
+
+### Seven scoring criteria
+
+The evaluators score these criteria independently and then agree on a result:
+
+| Criterion | Weight | Self-score and evidence |
+|---|---:|---|
+| C1. Architecture and domain design | 20% | See `SCORECARD.md` |
+| C2. Splitting work for parallel agents | 20% | See `SCORECARD.md`; actual parallel execution evidence remains outstanding |
+| C3. Agent briefs and specs | 15% | See `SCORECARD.md` |
+| C4. Codebase structure | 10% | See `SCORECARD.md` |
+| C5. Verification and QA | 15% | See `SCORECARD.md`; independent QA-agent evidence remains outstanding |
+| C6. Judgment under ambiguity | 10% | See `SCORECARD.md` |
+| C7. Review and leadership | 10% | See `SCORECARD.md` |
+
+### Required submission contents
+
+The assignment requests this structure. The repository guide below maps to the files currently present.
+
+```text
+README.md
+SCORECARD.md
+1-architecture/
+  ARCHITECTURE.md
+  REPO-STRUCTURE.md
+  AGENT-RULES.md
+2-plan/
+  WORKPLAN.md
+  DAG.md
+  SCALING.md
+  briefs/
+    brief-01.md
+    brief-02.md
+    brief-03.md
+3-build/
+  application source and full Git history (or submission.bundle)
+  EVIDENCE.md
+4-review/
+  REVIEW.md
+5-decisions/
+  DECISIONS.md
+logs/
+  ORCHESTRATION.md
+  AI-SESSION-EXPORTS.md
+```
+
+The assignment also requires the output of `git log --oneline` in `3-build/EVIDENCE.md`. Confirm that the literal output from the actual local repository is included before final handoff; do not replace it with invented history or a guessed command output.
+
+Only export AI sessions from this exercise. Redact secrets and unrelated personal information, and state that redaction was done. Do not submit personal account history. Keep the repository and logs private, and scan the complete submission for secrets before sharing.
+
+### Submission instructions from the assignment
+
+Email `rohan@plentum.com` within 72 hours of receiving the assignment. Include your name, one private repository link that Rohan can open, actual total working time, and any setup/access notes. The assignment says access or alternative evidence arrangements should be agreed with Rohan before starting the timer. The repository link alone does not grant access to a private repository.
+
 ## 1. What the project does
 
 1. A staff user submits a booking-change request for a location they are assigned to.
