@@ -63,7 +63,10 @@ def identity(tenant_id, user_id):
     tenant = TENANTS.get(tenant_id)
     if not tenant or user_id not in tenant["users"]:
         raise HTTPException(403, "Unknown tenant or user")
-    return tenant_id, user_id, tenant["users"][user_id]
+    user = tenant["users"][user_id]
+    if user.get("role") not in {"staff", "manager"}:
+        raise HTTPException(403, "A valid role is required")
+    return tenant_id, user_id, user
 
 
 def validate_local_time(tz, local):
