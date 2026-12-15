@@ -2,15 +2,17 @@
 
 ## Executed CI verification
 
-**Latest verified CI status: 10 tests passed.**
+**Verified implementation test result: 10 tests passed.**
 
-The latest checked GitHub Actions runs for branch head `ab6aece2d426b5a81b2ef806989e307da60f3aa3` both completed successfully:
+The two implementation-focused GitHub Actions runs below both completed successfully on implementation commit `ab6aece2d426b5a81b2ef806989e307da60f3aa3`:
 
 - [Tests / run #23](https://github.com/bhavik25-cpu/Omni-Studio-Engineering-Lead-submission/actions/runs/49594562904) — **10 passed, 1 warning in 0.37s**.
 - [Tests / run #22](https://github.com/bhavik25-cpu/Omni-Studio-Engineering-Lead-submission/actions/runs/49594544128) — **10 passed, 1 warning in 0.45s**.
 - Runtime: Python 3.12.16.
 - Dependency installation and test execution completed successfully.
-- Warning: Starlette reports a deprecation notice for using `httpx` with `starlette.testclient` and recommends `httpx2`. It does not fail either run.
+- Warning: Starlette reports a deprecation notice for using `httpx` with `starlette.testclient` and recommends `httpx2`. It did not fail either run.
+
+A later workflow run, [run #32](https://github.com/bhavik25-cpu/Omni-Studio-Engineering-Lead-submission/actions/runs/49600212629), also completed successfully. Its GitHub Actions job named `pytest` and all listed steps (checkout, Python setup, dependency installation, and `pytest -q`) have a successful conclusion. It ran on documentation commit `00afd113d4740790bbfd9bca6712b0f74f9e0eba`. The available job summary does not expose the test count, so this document does not claim a new numeric test count for run #32.
 
 Earlier CI failures were corrected: the requirements file's literal escaped newline issue was fixed, and test collection was corrected by explicitly setting `PYTHONPATH: .` in CI. Those historical failures are not the current status.
 
@@ -31,9 +33,19 @@ Earlier CI failures were corrected: the requirements file's literal escaped newl
 
 ## Local reproduction
 
+Run from the repository root:
+
 ```bash
 python -m pip install -r requirements.txt
 PYTHONPATH=. pytest -q
+```
+
+PowerShell:
+
+```powershell
+python -m pip install -r requirements.txt
+$env:PYTHONPATH = "."
+pytest -q
 ```
 
 ## Known limits and remaining acceptance gaps
@@ -44,3 +56,5 @@ PYTHONPATH=. pytest -q
 - The test suite covers the core thin slice, but is not a substitute for independent security/QA review or full production resilience testing.
 - Three concurrent implementation-agent sessions and a separate QA-agent session were not executed in this environment. See `logs/ORCHESTRATION.md` and `logs/AI-SESSION-EXPORTS.md`.
 - Appendix C source PR review is documented in `4-review/REVIEW.md`; the exercise's reported `npm test` result was not independently reproduced because the supplied diff/description were reviewed rather than executed in a separate Node checkout.
+
+A passing CI run is not proof of the required parallel-agent orchestration or independent QA. Those requirements remain open until genuine evidence is available or Rohan approves an alternative in writing.
