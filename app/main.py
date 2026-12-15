@@ -1,4 +1,6 @@
-from datetime import datetime
+import json
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -6,41 +8,22 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="Omni Studio Staff Requests API", version="1.1.0")
+app = FastAPI(title="Omni Studio Staff Requests API", version="1.2.0")
+ROOT = Path(__file__).resolve().parents[1]
+SEED = json.loads((ROOT / "fixtures/solution-architect/seed.json").read_text())
 
-# Local-only identity and destination fixtures. These are deliberately not production auth.
-TENANTS = {
-    "ember": {
-        "users": {
-            "staff-a1": {"role": "staff", "location": "A1"},
-            "staff-a2": {"role": "staff", "location": "A2"},
-            "manager-a1": {"role": "manager", "location": "A1"},
-            "manager-a2": {"role": "manager", "location": "A2"},
-            "manager-a3": {"role": "manager", "location": "A3"},
-        },
-        "menu": ["Ember menu item"],
-    },
-    "cedar": {
-        "users": {
-            "staff-b1": {"role": "staff", "location": "B1"},
-            "manager-b1": {"role": "manager", "location": "B1"},
-        },
-        "menu": ["Cedar menu item"],
-    },
-}
-DESTINATIONS = {
-    "staff-a1": True, "staff-a2": True,
-    "manager-a1": True, "manager-a2": False, "manager-a3": True,
-    "staff-b1": True, "manager-b1": True,
-}
+TENANTS = {t["id"]: {"name": t["name"]} for t in SEED["tenants"]}
+LOCATIONS = {x["id"]: x for x in SEED["locations"]}
+USERS = {u["id"]: u for u in SEED["users"]}
+DESTINATIONS = {u["id"]: u.get("notification_enabled", True) for u in SEED["users"]}
 REQUESTS, IDEMPOTENCY, NOTIFICATIONS = {}, {}, []
 
 
 class RequestIn(BaseModel):
     request_id: Optional[str] = None
+    location: str
     item: str = Field(min_length=1, max_length=200)
     requested_for: str = Field(min_length=1, max_length=200)
-    timezone: str
     local_time: str
 
 
@@ -54,43 +37,42 @@ class DestinationIn(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "mode": "in-memory-demo"}
+    return {"status": "ok", "mode": "in-memory-demo", "seed": "Appendix B"}
 
 
 def identity(tenant_id, user_id):
     if not tenant_id or not user_id:
         raise HTTPException(403, "Tenant and user identity are required")
-    tenant = TENANTS.get(tenant_id)
-    if not tenant or user_id not in tenant["users"]:
+    user = USERS.get(user_id)
+    if tenant_id not in TENANTS or not user or user["tenant"] != tenant_id:
         raise HTTPException(403, "Unknown tenant or user")
-    user = tenant["users"][user_id]
     if user.get("role") not in {"staff", "manager"}:
         raise HTTPException(403, "A valid role is required")
     return tenant_id, user_id, user
 
 
-def validate_local_time(tz, local):
+def validate_local_time(zone_name, local_value):
     try:
-        zone = ZoneInfo(tz)
-        naive = datetime.fromisoformat(local)
+        zone = ZoneInfo(zone_name)
+        naive = datetime.fromisoformat(local_value)
         if naive.tzinfo is not None:
-            raise ValueError("local_time must not contain an offset")
+            raise ValueError("local_time must be a local wall time without an offset")
         first = naive.replace(tzinfo=zone, fold=0)
         second = naive.replace(tzinfo=zone, fold=1)
         if first.utcoffset() != second.utcoffset():
-            raise ValueError("ambiguous local time")
-        round_trip = first.astimezone(ZoneInfo("UTC")).astimezone(zone).replace(tzinfo=None)
+            raise ValueError("ambiguous local time; clarification is required")
+        round_trip = first.astimezone(timezone.utc).astimezone(zone).replace(tzinfo=None)
         if round_trip != naive:
-            raise ValueError("nonexistent local time")
-        return first.isoformat()
+            raise ValueError("nonexistent local time; clarification is required")
+        return first.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
     except (ValueError, ZoneInfoNotFoundError) as exc:
-        raise HTTPException(422, f"Invalid or ambiguous timezone value: {exc}")
+        raise HTTPException(422, f"Invalid local time: {exc}")
 
 
 def deliver(notification):
     notification["attempts"] += 1
     recipient = notification["recipient_user_id"]
-    if not DESTINATIONS.get(recipient, False):
+    if not DESTINATIONS.get(recipient, True):
         notification["status"] = "failed"
         notification["last_error"] = "destination_disabled"
     else:
@@ -109,22 +91,20 @@ def queue_notification(request_record, recipient_user_id, event):
         "event": event,
         "status": "pending",
         "attempts": 0,
-        "details": {
-            "request_id": request_record["id"],
-            "status": request_record["status"],
-        },
+        "details": {"request_id": request_record["id"], "status": request_record["status"]},
     }
     NOTIFICATIONS.append(notification)
     return deliver(notification)
 
 
-@app.get("/menu")
-def menu(
-    x_tenant_id: str | None = Header(None),
-    x_user_id: str | None = Header(None),
-):
-    tenant_id, _, _ = identity(x_tenant_id, x_user_id)
-    return {"tenant_id": tenant_id, "items": TENANTS[tenant_id]["menu"]}
+@app.get("/locations")
+def locations(x_tenant_id: str | None = Header(None), x_user_id: str | None = Header(None)):
+    tenant_id, _, user = identity(x_tenant_id, x_user_id)
+    return [
+        {"id": loc_id, "timezone": LOCATIONS[loc_id]["zone"]}
+        for loc_id in user["locations"]
+        if LOCATIONS[loc_id]["tenant"] == tenant_id
+    ]
 
 
 @app.post("/requests", status_code=201)
@@ -136,8 +116,13 @@ def create_request(
     tenant_id, user_id, user = identity(x_tenant_id, x_user_id)
     if user["role"] != "staff":
         raise HTTPException(403, "Only staff may create requests")
+    location = LOCATIONS.get(body.location)
+    if not location or location["tenant"] != tenant_id:
+        raise HTTPException(404, "Location not found in this tenant")
+    if body.location not in user["locations"]:
+        raise HTTPException(403, "Staff is not assigned to this location")
 
-    scheduled_at = validate_local_time(body.timezone, body.local_time)
+    scheduled_at = validate_local_time(location["zone"], body.local_time)
     request_id = body.request_id or str(uuid4())
     key = (tenant_id, request_id)
     if key in REQUESTS:
@@ -147,20 +132,36 @@ def create_request(
         "id": request_id,
         "tenant_id": tenant_id,
         "created_by": user_id,
-        "location": user["location"],
+        "location": body.location,
         "item": body.item,
         "requested_for": body.requested_for,
-        "scheduled_at": scheduled_at,
-        "timezone": body.timezone,
+        "scheduled_at_utc": scheduled_at,
+        "timezone": location["zone"],
         "status": "pending",
     }
     REQUESTS[key] = record
 
-    # Alert only managers assigned to this tenant and this exact location.
-    managers = TENANTS[tenant_id]["users"]
-    for manager_id, manager in managers.items():
-        if manager["role"] == "manager" and manager["location"] == record["location"]:
+    # Resolve only managers in the same tenant assigned to this exact location.
+    for manager_id, manager in USERS.items():
+        if manager["tenant"] == tenant_id and manager["role"] == "manager" and body.location in manager["locations"]:
             queue_notification(record, manager_id, "approval_requested")
+    return record
+
+
+@app.get("/requests/{request_id}")
+def get_request(
+    request_id: str,
+    x_tenant_id: str | None = Header(None),
+    x_user_id: str | None = Header(None),
+):
+    tenant_id, user_id, user = identity(x_tenant_id, x_user_id)
+    record = REQUESTS.get((tenant_id, request_id))
+    if not record:
+        raise HTTPException(404, "Request not found")
+    if user["role"] == "staff" and record["created_by"] != user_id:
+        raise HTTPException(403, "Staff may view only their own requests")
+    if user["role"] == "manager" and record["location"] not in user["locations"]:
+        raise HTTPException(403, "Manager is not assigned to this location")
     return record
 
 
@@ -172,14 +173,13 @@ def decide(
     x_tenant_id: str | None = Header(None),
     x_user_id: str | None = Header(None),
 ):
-    tenant_id, user_id, user = identity(x_tenant_id, x_user_id)
+    tenant_id, _, user = identity(x_tenant_id, x_user_id)
     if user["role"] != "manager":
         raise HTTPException(403, "Only managers may decide requests")
-
     record = REQUESTS.get((tenant_id, request_id))
     if not record:
         raise HTTPException(404, "Request not found")
-    if user["location"] != record["location"]:
+    if record["location"] not in user["locations"]:
         raise HTTPException(403, "Manager is not assigned to this location")
 
     idem = (tenant_id, request_id, idempotency_key)
@@ -191,19 +191,16 @@ def decide(
     record["status"] = body.decision
     result = {"request": record}
     IDEMPOTENCY[idem] = result
-    # State changes once. The requester notification is a separate retryable delivery.
+    # Delivery failure does not roll back the decision; requester delivery is retryable.
     queue_notification(record, record["created_by"], "request_status_updated")
     return result
 
 
 @app.get("/notifications")
-def notifications(
-    x_tenant_id: str | None = Header(None),
-    x_user_id: str | None = Header(None),
-):
+def notifications(x_tenant_id: str | None = Header(None), x_user_id: str | None = Header(None)):
     tenant_id, user_id, _ = identity(x_tenant_id, x_user_id)
     return [
-        {**n} for n in NOTIFICATIONS
+        dict(n) for n in NOTIFICATIONS
         if n["tenant_id"] == tenant_id and n["recipient_user_id"] == user_id
     ]
 
@@ -236,7 +233,7 @@ def retry_notification(
     )
     if not notification:
         raise HTTPException(404, "Notification not found")
-    if user["location"] != notification["location"]:
+    if notification["location"] not in user["locations"]:
         raise HTTPException(403, "Manager is not assigned to this notification location")
     if notification["status"] == "sent":
         return notification
