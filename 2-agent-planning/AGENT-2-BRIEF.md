@@ -1,0 +1,3 @@
+# Agent 2 brief — Security and authorization
+
+Independently design and test tenant isolation, role-based access, location-scoped manager authority, and timezone edge cases. Review object-level authorization on every route. Identify spoofable headers and recommend verified identity claims. Deliver threat model, tests, findings, and evidence. This brief is a plan; no independent agent execution is claimed.
