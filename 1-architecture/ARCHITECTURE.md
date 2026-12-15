@@ -1,24 +1,31 @@
 # Architecture
 
-## Context
-The demo implements a tenant-scoped staff request and manager decision workflow. Each request belongs to exactly one tenant and one staff location.
+## Context and source of truth
+
+The local demo implements a tenant-scoped staff booking-change request and manager decision flow. Appendix B is loaded from `fixtures/solution-architect/seed.json`; it is the source of truth for tenants, users, assigned locations, notification destinations, and each location's IANA time zone.
 
 ## Components
-- FastAPI HTTP boundary and request validation (`app/main.py`).
-- In-memory tenant/user registry for local demonstration.
-- Request store keyed by `(tenant_id, request_id)`.
-- Idempotency store keyed by `(tenant_id, idempotency_key)`.
-- In-memory notification event list, scoped by tenant.
 
-## Trust boundaries
-Tenant and user headers are demo identity inputs only. A production deployment must replace them with verified authentication claims, derive tenant identity server-side, and enforce authorization on every object lookup. Client-supplied tenant identifiers must never be trusted as authorization.
+- FastAPI HTTP boundary and request validation: `app/main.py`.
+- Local test identity resolver: validates `X-Tenant-Id` and `X-User-Id` against the seed fixture. These headers are not production authentication.
+- Location registry: location ownership and IANA time zone are read from Appendix B.
+- Request store: in-memory dictionary keyed by `(tenant_id, request_id)`.
+- Idempotency store: in-memory dictionary keyed by `(tenant_id, request_id, idempotency_key)`.
+- Notification outbox stub: in-memory records with recipient, tenant, location, event, status, attempt count, and a minimal payload.
+- Delivery retry endpoint: retries a failed/pending notification without re-running the request state transition.
 
-## Data flow
-1. Staff identity is resolved and role-checked.
-2. IANA timezone and local wall time are validated before persistence.
-3. Request is created in the caller's tenant and location.
-4. A manager decision is authorized against role, tenant, and location.
-5. An idempotency key prevents duplicate decision side effects.
+## Trust boundaries and authorization
+
+Tenant identity is derived from the authenticated test identity header pair and checked against the fixture. Request bodies do not accept a tenant field. Staff can create requests only for locations assigned to them and can view only their own requests. Managers can decide or retry notifications only for locations explicitly assigned to them. All request and notification lookups are tenant-scoped.
+
+## Request state and notification behavior
+
+A request starts as `pending`; only a pending request can transition to `approved` or `rejected`. A repeated idempotency key replays the original result; a second decision with a different key receives 409 and causes no additional notification. Notification delivery is separate from the state transition: failed delivery remains visible and can be retried without changing the request state again.
+
+## Time handling
+
+The location's named IANA zone is authoritative. The API accepts a local wall-clock value without an offset, rejects ambiguous and nonexistent times, and stores both the UTC instant and the named zone. It never applies a global default offset.
 
 ## Production architecture
-Use PostgreSQL with tenant-aware constraints and transactions; an outbox table written in the same transaction as the decision; a worker with bounded exponential retry and dead-letter handling; an authenticated identity provider; structured audit events; metrics/tracing; and secrets management. The current in-memory demo is not production infrastructure.
+
+Replace in-memory stores with PostgreSQL transactions and a durable outbox written atomically with the request decision. A worker should perform bounded exponential retry, dead-letter handling, and provider-level idempotency. Replace the local identity stub with verified authentication claims, add audit events/metrics/tracing, and load secrets from a secret manager. Never log secret values. The current demo is local-only, not production infrastructure.
