@@ -1,0 +1,3 @@
+# Agent 3 brief — Notifications and reliability
+
+Design durable notification delivery using a transactional outbox, bounded retry/backoff, dead-letter handling, and idempotent consumers. Ensure duplicate approvals do not duplicate notifications. Add failure-injection tests and operational metrics. Deliver code/design, tests, and evidence. This brief is a plan; no independent agent execution is claimed.
